@@ -24,7 +24,7 @@ export async function POST(req) {
 
     const part1 = 'generativelanguage';
     const part2 = 'googleapis.com';
-    const path = '/v1beta/models/gemini-2.5-flash:generateContent';
+    const path = '/v1beta/models/gemini-3.5-flash-lite:generateContent';
     const endpoint = `https://${part1}.${part2}${path}?key=${apiKey}`;
 
     const response = await fetch(endpoint, {
