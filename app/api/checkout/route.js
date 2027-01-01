@@ -23,7 +23,7 @@ export async function POST(request) {
     params.append('line_items[0][price_data][unit_amount]', String(amountInCents));
     params.append('line_items[0][quantity]', '1');
 
-    const stripeRes = await fetch(['https:/', 'stripe.com', 'v1', 'checkout', 'sessions'].join('/'), {
+    const stripeRes = await fetch(['https:/', 'api' + '.stripe.com', 'v1', 'checkout', 'sessions'].join('/'), {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${secretKey}`,
