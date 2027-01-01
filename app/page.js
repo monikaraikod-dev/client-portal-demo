@@ -20,7 +20,22 @@ export default function ClientPortal() {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
 
+  // Stripe Checkout states
+  const [payingId, setPayingId] = useState(null);
+  const [paymentBanner, setPaymentBanner] = useState('');
+
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const paymentStatus = params.get('payment');
+    const paidProject = params.get('project');
+    if (paymentStatus === 'success') {
+      setPaymentBanner(`Stripe Test Payment Successful for "${paidProject || 'Client Project'}"!`);
+      window.history.replaceState({}, '', '/');
+    } else if (paymentStatus === 'cancelled') {
+      setPaymentBanner('Stripe Test Checkout was cancelled. No test charge was made.');
+      window.history.replaceState({}, '', '/');
+    }
+
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null);
       if (session?.user) fetchProjects();
@@ -90,6 +105,28 @@ export default function ClientPortal() {
     fetchProjects();
   }
 
+  async function handlePayInvoice(proj) {
+    setPayingId(proj.id);
+    setPaymentBanner('');
+    try {
+      const res = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: proj.title, budget: proj.budget }),
+      });
+      const data = await res.json();
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        setPaymentBanner(data.error || 'Could not start Stripe checkout.');
+        setPayingId(null);
+      }
+    } catch (err) {
+      setPaymentBanner('Network error while connecting to Stripe.');
+      setPayingId(null);
+    }
+  }
+
   async function handleGenerateProposal(e) {
     e.preventDefault();
     if (!aiPrompt.trim()) return;
@@ -122,7 +159,7 @@ export default function ClientPortal() {
         <div style={styles.authCard}>
           <h1 style={styles.heading}>Client Portal & AI Workspace</h1>
           <p style={styles.subtext}>
-            Sign in to manage projects, generate AI scopes, and track deliverables.
+            Sign in to manage projects, generate AI scopes, and pay milestone invoices.
           </p>
           <form onSubmit={handleAuth} style={styles.form}>
             <input
@@ -172,6 +209,19 @@ export default function ClientPortal() {
           Sign Out
         </button>
       </header>
+
+      {paymentBanner && (
+        <div style={styles.bannerBox}>
+          <span>{paymentBanner}</span>
+          <button
+            type="button"
+            onClick={() => setPaymentBanner('')}
+            style={styles.bannerClose}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* AI Project Scope & Proposal Assistant */}
       <section style={styles.aiCard}>
@@ -255,7 +305,10 @@ export default function ClientPortal() {
 
       {/* Active Projects List */}
       <section style={styles.card}>
-        <h2 style={styles.cardTitle}>Active Projects ({projects.length})</h2>
+        <div style={styles.aiHeader}>
+          <span style={styles.stripeBadge}>STRIPE TEST MODE</span>
+          <h2 style={styles.cardTitle}>Active Projects & Invoices ({projects.length})</h2>
+        </div>
         {projects.length === 0 ? (
           <p style={styles.subtext}>No projects yet. Add your first project above!</p>
         ) : (
@@ -268,12 +321,23 @@ export default function ClientPortal() {
                     Status: <span>{proj.status}</span> • Budget: <span>${proj.budget}</span>
                   </div>
                 </div>
-                <button
-                  onClick={() => handleDeleteProject(proj.id)}
-                  style={styles.deleteBtn}
-                >
-                  Delete
-                </button>
+                <div style={styles.actionGroup}>
+                  <button
+                    type="button"
+                    onClick={() => handlePayInvoice(proj)}
+                    disabled={payingId === proj.id}
+                    style={styles.payBtn}
+                  >
+                    {payingId === proj.id ? 'Opening Stripe...' : 'Pay Invoice (Stripe Test)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteProject(proj.id)}
+                    style={styles.deleteBtn}
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -318,6 +382,29 @@ const styles = {
     color: '#475569',
     margin: '0 0 16px 0',
   },
+  bannerBox: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: '12px',
+    padding: '12px 16px',
+    borderRadius: '10px',
+    backgroundColor: '#ecfdf5',
+    border: '1px solid #6ee7b7',
+    color: '#065f46',
+    fontSize: '14px',
+    fontWeight: '600',
+    marginBottom: '20px',
+  },
+  bannerClose: {
+    background: 'none',
+    border: '1px solid #6ee7b7',
+    borderRadius: '6px',
+    padding: '4px 10px',
+    color: '#065f46',
+    fontSize: '12px',
+    cursor: 'pointer',
+  },
   card: {
     padding: '20px',
     borderRadius: '12px',
@@ -346,6 +433,14 @@ const styles = {
     borderRadius: '999px',
     backgroundColor: '#e0e7ff',
     color: '#4338ca',
+  },
+  stripeBadge: {
+    fontSize: '11px',
+    fontWeight: '700',
+    padding: '3px 8px',
+    borderRadius: '999px',
+    backgroundColor: '#dcfce7',
+    color: '#15803d',
   },
   cardTitle: {
     fontSize: '18px',
@@ -428,6 +523,22 @@ const styles = {
     fontWeight: '600',
     cursor: 'pointer',
   },
+  actionGroup: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    flexWrap: 'wrap',
+  },
+  payBtn: {
+    padding: '6px 12px',
+    borderRadius: '6px',
+    border: 'none',
+    backgroundColor: '#16a34a',
+    color: '#ffffff',
+    fontSize: '12px',
+    fontWeight: '600',
+    cursor: 'pointer',
+  },
   deleteBtn: {
     padding: '6px 12px',
     borderRadius: '6px',
@@ -484,6 +595,7 @@ const styles = {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
     padding: '12px',
     borderRadius: '8px',
     border: '1px solid #e2e8f0',
